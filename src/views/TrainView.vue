@@ -32,30 +32,34 @@
       <div class="hud-left">
         <div class="hud-tag">当前式名</div>
         <div class="hud-idx">第 {{ stepIdx + 1 }} 式</div>
-        <div class="hud-name">{{ currentMove?.name || '双手托天理三焦' }}</div>
+        <div class="hud-name">{{ currentMove?.name || '—' }}</div>
       </div>
       <div class="hud-metrics">
         <div class="m-card">
           <span class="m-icon">👤</span>
           <span class="m-title">上半身</span>
-          <span class="m-val green">92%</span>
-          <div class="m-bar"><span style="width: 92%"></span></div>
+          <span class="m-val green">{{ pctOf(vis.up) }}</span>
+          <div class="m-bar"><span :style="{ width: barW(vis.up) }"></span></div>
         </div>
         <div class="m-card">
           <span class="m-icon"></span>
           <span class="m-title">下半身</span>
-          <span class="m-val green">88%</span>
-          <div class="m-bar"><span style="width: 88%"></span></div>
+          <span class="m-val green">{{ pctOf(vis.low) }}</span>
+          <div class="m-bar"><span :style="{ width: barW(vis.low) }"></span></div>
         </div>
         <div class="m-card">
           <span class="m-icon">🔍</span>
           <span class="m-title">取景完整度</span>
-          <span class="m-val zhu">92%</span>
-          <div class="m-bar zhu-bar"><span style="width: 92%"></span></div>
+          <span class="m-val zhu">{{ pctOf(vis.frame) }}</span>
+          <div class="m-bar zhu-bar"><span :style="{ width: barW(vis.frame) }"></span></div>
         </div>
       </div>
     </div>
 
+    <!-- 桌面端：教练画面 与 摄像头画面 并排（等宽 · 等高 · 外框一致）；教练文案条横跨其下。
+         移动端 .stage-row 为 display:contents —— 两个盒子仍是 .train 的直接弹性子项，
+         布局与改动前**完全一致**。 -->
+    <div class="stage-row" ref="stageRow">
     <div class="stage">
       <video ref="video" class="video" :class="{ flip: mirror, off: fbActive }" playsinline muted autoplay></video>
       <!-- 兜底第一级：预录 60s 视频。不做镜像 —— 片子里每式开头都打了式名，
@@ -85,7 +89,7 @@
         <div class="mask-txt">{{ err }}</div>
         <button class="btn" @click="retry">重试</button>
         <button class="btn ghost" @click="manualMode">改用手动模式继续</button>
-        <button class="btn ghost" @click="$router.push('/')">返回首页</button>
+        <button class="btn ghost" @click="toShell('/?screen=home')">返回首页</button>
       </div>
       <div v-else-if="!landmarksSeen" class="hint">站到镜头前，让上半身和双手完整入镜</div>
 
@@ -116,7 +120,7 @@
       <!-- 最终版设计稿：左侧垂直导航 -->
       <nav class="hud-sidenav" v-if="!finished">
         <button class="snav-btn on">跟练中</button>
-        <button class="snav-btn" @click="$router.push('/guide')">动作示范</button>
+        <button class="snav-btn" @click="showDemoNow">动作示范</button>
         <button class="snav-btn" @click="togglePanel('tips')">动作要点</button>
         <button class="snav-btn" @click="togglePanel('faq')">常见问题</button>
       </nav>
@@ -135,10 +139,10 @@
         <div class="harp-sub">气随弦动</div>
       </div>
 
-      <!-- 最终版设计稿：语音提示气泡 -->
+      <!-- 最终版设计稿：语音提示气泡（文案随当前式 tip 走，不写死八段锦） -->
       <div class="hud-bubble" v-if="!finished">
         <span class="spk">🔊</span>
-        <span>抬头上托，舒展胸廓，感受三焦通畅。</span>
+        <span>{{ currentMove && currentMove.tip ? currentMove.tip : '' }}</span>
       </div>
 
       <!-- 侧边弹层（切换右侧面板） -->
@@ -149,9 +153,8 @@
             <button class="sp-close" @click="activeSidePanel = null">✕</button>
           </div>
           <div class="sp-body" v-if="activeSidePanel === 'tips'">
-            <p>• 双掌自小腹前徐徐托起，至胸前翻掌上托。</p>
-            <p>• 抬头仰望两手，手掌用力上撑，脚跟略提。</p>
-            <p>• 保持 3 秒，舒展周身经络。</p>
+            <p>• {{ currentMove && currentMove.tip ? currentMove.tip : '' }}</p>
+            <p>• {{ currentMove && currentMove.cue ? currentMove.cue : '' }}</p>
           </div>
           <div class="sp-body" v-else>
             <p><b>Q: 识别不灵敏怎么办？</b><br/>A: 请确保正面受光，后退 1.5 米使全身入镜。</p>
@@ -159,6 +162,51 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- 陪练教练 · 动作指引条：说清「现在在做什么 / 下一步是什么 / 还要等多久」
+         左侧是教练示范小人（嵌在文档流里，不遮挡摄像头与设计稿 HUD）
+         · 判定闸门（默认）：教练小窗与摄像头**同时开**，示范一直循环当活参照；
+           动作没通关就一直停在这一式，通关才进下一式。 -->
+    <div class="coach-bar" v-if="coachOn && !finished" :class="['cp-' + coachPhase, judgeGate ? 'gate-judge' : 'gate-time']">
+      <!-- 教练「画面」：桌面端与摄像头画面等宽等高并排；移动端仍是横条里的小窗 -->
+      <div class="cb-fig">
+      <DemoAnimation
+        variant="coach"
+        docked
+        :move="currentMove"
+        :anim-key="coachAnimKey"
+        :voice-speaking="false"
+        :voice-sync="false"
+        :once="true"
+        :frozen="coachFrozen"
+        :keep-looping="judgeGate"
+        :replay-token="coachDemoToken"
+        :collapsed-override="false"
+        :figure-idx="roomFigureIdx"
+        :figure-style="style.id"
+        @done="onCoachDemoDone"
+      />
+      </div>
+      <div class="cb-main">
+        <div class="cb-row">
+          <span class="cb-chip">{{ coachChip }}</span>
+          <span class="cb-name">第 {{ stepIdx + 1 }} 式 · {{ currentMove?.name }}</span>
+          <span class="cb-next" v-if="nextMove">下一式：{{ nextMove.name }}</span>
+        </div>
+        <div class="cb-cue">{{ coachCue }}</div>
+        <div class="cb-actions">
+          <span class="cb-count" v-if="coachCountdown">{{ coachCountdown }}</span>
+          <span class="cb-score" v-if="judgeGate && coachPhase === 'follow'">
+            完成度 {{ (liveScore * 100).toFixed(0) }}%
+          </span>
+          <button class="cb-btn" @click="coachReplay">重看示范</button>
+          <button class="cb-btn on" v-if="coachPhase === 'grace'" @click="coachExtend">再练一会儿</button>
+          <!-- 判定闸门没有「超时放行」，这是唯一的主动出口：真的卡住/身体不适时手动过 -->
+          <button class="cb-btn skip" v-if="judgeGate" @click="skip">跳过本式</button>
+        </div>
+      </div>
+    </div>
     </div>
 
     <!-- 预录兜底状态条：常驻可见，让人知道「现在演的是保命带」，别以为卡死 -->
@@ -169,7 +217,7 @@
       <span>计时与打卡不中断，按「下一个式」往下走</span>
     </div>
 
-    <!-- 弦位（数随拳种：八段锦 7 弦 / 五禽戏 5 弦） -->
+    <!-- 弦位（数随拳种：八段锦 7 弦 / 太极 7 弦 / 五禽戏 5 弦） -->
     <div class="strings">
       <div
         v-for="s in style.strings" :key="s"
@@ -201,11 +249,11 @@
     <!-- 完成 -->
     <div class="done" v-else>
       <div class="done-title">一曲完成</div>
-      <div class="done-sub">八式俱毕 · 七弦和鸣</div>
+      <div class="done-sub">{{ doneSub }}</div>
       <div class="done-actions">
-        <button class="btn primary" @click="$router.push('/record')">查看记录</button>
+        <button class="btn primary" @click="toShell('/?screen=profile')">查看记录</button>
         <button class="btn" @click="restart">再来一遍</button>
-        <button class="btn ghost" @click="$router.push('/')">返回首页</button>
+        <button class="btn ghost" @click="toShell('/?screen=home')">返回首页</button>
       </div>
     </div>
 
@@ -218,8 +266,11 @@
         }}
       </button>
       <button class="btn sm ghost" v-if="fbActive" @click="backToCamera()">回到摄像头</button>
-      <button class="btn sm ghost" @click="freeMode = !freeMode; resetStep()">
+      <button class="btn sm ghost" @click="toggleFreeMode">
         {{ freeMode ? '切回跟练' : '自由练习' }}
+      </button>
+      <button class="btn sm" :class="coachOn ? 'primary' : 'ghost'" @click="toggleCoach">
+        教练指引{{ coachOn ? ' 开' : ' 关' }}
       </button>
     </div>
   </div>
@@ -231,21 +282,36 @@ import { useRouter, useRoute } from 'vue-router'
 import { getStyle, resolveStyle } from '../data/styles'
 import { getTone } from '../data/tones'
 import { createPoseEngine, drawPose, drawGhostPose, KEY_POINTS, HEAD_POINTS, listCameras, RESOLUTIONS, FRAMES } from '../engine/poseEngine'
+import { framingMetrics, diagText, pctText, barWidth } from '../engine/framing'
 import standardPoses from '../data/baduanjin-8.json'
 import { headPose, bodyPose, createTurnTracker } from '../engine/pose'
-import { MoveJudge, NAMES, THRESHOLD } from '../engine/judge'
+import { MoveJudge, THRESHOLD } from '../engine/judge'
 import { pluck, chordAll, unlockAudio, preloadSamples } from '../engine/guqin'
-import { FallbackSwitch, frameAlive, FALLBACK_SRC, FALLBACK_CFG } from '../engine/fallback'
+import { FallbackSwitch, frameAlive, fallbackSrcFor, FALLBACK_CFG } from '../engine/fallback'
+import { createCoach, PHASE } from '../engine/coach'
+// 房间版动作库：教练小窗的形象换成「房间版拆动作」里那个白练功服小人（见 CoachFigure.vue）
+// —— 只有八段锦有房间版小人，其余拳种由 roomFigureIdxFor 返回 null（不画小人）
+import { roomFigureIdxFor } from '../data/coachFigure.js'
 import { saveRecord } from '../stores/records'
+import { pushToShell } from '../stores/shellBridge'
 import CamSettings from '../components/CamSettings.vue'
 import VoiceSettings from '../components/VoiceSettings.vue'
+import DemoAnimation from '../components/DemoAnimation.vue'
 import { createSpeaker } from '../engine/voice'
 import { createAnnouncer } from '../engine/announcer'
+import { getSetting } from '../stores/settings'
 
 const route = useRoute()
 const router = useRouter()
+
+// —— 出口一律回主壳 ——
+// 本应用只保留这一页（跟练识别页），已没有 s4 自己的首页/我的/记录/要领页。
+// 退出、完成、出错后的返回，全部整页跳回主壳（dist/app.js 那套 9 页设计稿页面）。
+function toShell(url) { window.location.assign(url) }
 const video = ref(null)
 const canvas = ref(null)
+// 教练画面 + 摄像头画面的共同容器：--stage-ar 写在这里，两个盒子都能继承到同一个取景比例
+const stageRow = ref(null)
 const settings = ref(null)
 
 const loading = ref('正在准备…')
@@ -271,7 +337,19 @@ const cfg = reactive({ threshold: THRESHOLD, holdFrames: 10, resId: RESOLUTIONS[
 // 各式期望的头部 yaw（度，绝对值）。null = 不要求头部角度。
 // 【设计原则】转身/转头是动作的一部分，判定看「有没有转到要求角度」，
 // 而非「是否正对镜头」。八段锦中仅式4 需转头；太极转身式将来在此配置。
-const HEAD_YAW_REQ = { 3: 40 }
+/** 「需转头到位」的式：按拳种分别指定（0-based 式号 → 需要的 |yaw| 度数）。
+ *  八段锦第 4 式「五劳七伤往后瞧」的要点就是转头，故必须转到 40° 才算完成；
+ *  五禽戏/太极没有「以转头为要点」的单式（太极的「转身」是全身转，不是转头；
+ *  五禽戏「猿提」的左右观只是过程、判定不卡头部角度），故留空。
+ *  ⚠️ 早先这里写死成 { 3: 40 }（不区分拳种），会让**五禽戏的「猿提」**（当时排在
+ *     第 4 式；2026-10-11 补成十式后为第 7 式）也被要求转头 40° —— 判定闸门下
+ *     coach 永远等不到 hit，该式卡死。故改为按拳种取。 */
+const HEAD_YAW_REQ = {
+  baduanjin: { 3: 40 },
+  wuqinxi: {},
+  taiji: {},
+}
+const headYawReqFor = (styleId, stepIdx) => HEAD_YAW_REQ[styleId]?.[stepIdx] ?? null
 const resetTick = ref(0)
 function resetCfg() {
   cfg.threshold = THRESHOLD
@@ -303,12 +381,18 @@ const stepIdx = ref(0)          // 当前第几式（0~7）
 const doneSet = ref(new Set())  // 已完成的式
 const litStrings = ref([])      // 当前亮起的弦
 const liveScore = ref(0)        // 当前式实时分 0~1
+const sessionStartAt = ref(Date.now())   // 本次跟练开始时刻：结束页/打卡要报真实用时
 
 let engine = null
 let judge = null
 let rafUI = 0
 let lastLitClear = 0
 let loadTimer = 0
+
+// 陪练教练的计时与骨架「播一遍」时钟
+let coachTimer = 0
+let lastCoachTick = 0
+let ghostCycleAt = 0
 
 // ---- 兜底第一级：预录视频切换 ----
 // 摄像头翻车时 3 秒内顶上，式号 / 计时 / 打卡都不中断（R2 的主防线）
@@ -330,34 +414,181 @@ const totalMoves = computed(() => moves.value.length || 8)
 const currentMove = computed(() => moves.value[stepIdx.value])
 const doneCount = computed(() => doneSet.value.size)
 
+// 完成页副标题：式数与弦数都随拳种走（八段锦 8式·7弦 / 五禽戏 10式·5弦 / 太极 24式·7弦）
+// —— 原为写死的「八式俱毕 · 七弦和鸣」，五禽戏/太极下会显示错的式数与弦数
+const CN_NUM = { 5: '五', 7: '七', 8: '八', 10: '十', 24: '廿四' }
+const cnNum = (n) => CN_NUM[n] || String(n)
+const doneSub = computed(() => `${cnNum(moves.value.length)}式俱毕 · ${cnNum(style.value.strings)}弦和鸣`)
+
+// ================= 陪练教练（动作指引 + 陪练教练）=================
+// 【触发方式】
+//   · 默认开启 —— 进跟练页即自动开启「逐式教练引导」，**与摄像头同时运行**：
+//                 左边教练小窗一直循环示范，右边摄像头照常判定，用户边看边做。
+//   · ?mode=off —— 显式关闭（保持原有「纯判定跟练」）
+//   · ?mode=full / ?mode=short —— 完整 / 精简两档节奏，均自动开启
+//   · 底部「教练指引」开关 —— 随时手动开 / 关（选择记在 localStorage）
+//   · 左侧导航「动作示范」—— 随时重看当前式的教练示范（不再整页跳走）
+// 【闸门 gate —— 谁决定「什么时候进下一式」】
+//   · gate='judge'（默认）**判定闸门**：动作没通关就一直停在这一式、示范循环陪练，
+//                          只有判定命中才进下一式。轮次计数让用户看得见系统是活的。
+//   · gate='time'         计时闸门：到点自动放行（旧行为，保留用于对照 / 回归验证）
+// 【现场可调】
+//   ?coachGate=time  切到计时闸门（对照）
+//   ?coachAttempt=秒 判定闸门下每隔多久重播一遍示范
+//   ?coachSoft= ?coachHard= ?coachGrace= ?coachDemo= ?coachRedemo=  仅计时闸门生效
+//   ?coachSim=秒     跟练停留 N 秒后模拟一次通关（只用于演示 / 端到端验证）
+const modeParam = String(route.query.mode || '').toLowerCase()
+const coachLevel = ref(modeParam === 'short' ? 'short' : 'full')
+
+/** 是否开启教练：显式 mode=off 关 / 显式 mode=full|short 开 / 否则读上次选择（默认开） */
+function wantCoach(m) {
+  if (m === 'off') return false
+  if (m === 'full' || m === 'short') return true
+  return safeGet('xianyang.coach') !== '0'
+}
+const coachOn = ref(wantCoach(modeParam))
+/** 闸门：默认判定闸门（没通关不换式）；?coachGate=time 可切回「计时放行」做对照实验 */
+const coachGate = ref(route.query.coachGate === 'time' ? 'time' : 'judge')
+const judgeGate = computed(() => coachGate.value === 'judge')
+/** 演示 / 端到端验证用：?coachSim=秒 —— 跟练停留 N 秒后模拟一次通关（0 或未给 = 关闭） */
+const coachSimMs = (() => {
+  const v = Number(route.query.coachSim)
+  return Number.isFinite(v) && v > 0 ? Math.round(v * 1000) : 0
+})()
+
+/** URL 上的现场调参（秒 → 毫秒），验证与演示都靠它把等待压短 */
+function coachOverrides() {
+  const sec = (k) => {
+    const v = Number(route.query[k])
+    return Number.isFinite(v) && v > 0 ? Math.round(v * 1000) : undefined
+  }
+  const o = { gate: coachGate.value }
+  const soft = sec('coachSoft'); if (soft) o.softWaitMs = soft
+  const hard = sec('coachHard'); if (hard) o.hardWaitMs = hard
+  const grace = sec('coachGrace'); if (grace) o.graceMs = grace
+  const demo = sec('coachDemo'); if (demo) o.demoMaxMs = demo
+  const at = sec('coachAttempt'); if (at) o.attemptMs = at
+  const rd = Number(route.query.coachRedemo)
+  if (Number.isFinite(rd) && rd >= 0) o.maxRedemo = rd
+  return o
+}
+
+let coach = createCoach({ level: coachLevel.value, overrides: coachOverrides() })
+const coachPhase = ref(PHASE.IDLE)
+const coachRedemo = ref(0)
+const coachAttempt = ref(0)     // 判定闸门：本式已重播几轮（0 = 第一轮陪练）
+const coachSecs = ref(0)
+const coachDemoToken = ref(0)   // 递增 → 教练示范动画从 0 重播一遍
+
+const coachAnimKey = computed(() => (coachOn.value ? `${style.value.id}-${stepIdx.value + 1}` : ''))
+
+/** 教练小窗用的「房间版式号」：八段锦 / 太极 / 五禽戏 都有对应的房间版小人。
+    八段锦 = 起势 + 8 式 + 收势，故应用第 i 式(0-based) → i+1；
+    太极 24 式、五禽戏 10 式都与 styles.js 同名同次序 → 1:1。
+    其余拳种没有形象 → 返回 null，由 DemoAnimation 拦截、干脆不渲染小人（而不是错画成八段锦的动作）。
+    （见 train/src/data/coachFigure.js 的 roomFigureIdxFor）*/
+const roomFigureIdx = computed(() => roomFigureIdxFor(style.value.id, stepIdx.value))
+
+const nextMove = computed(() => moves.value[stepIdx.value + 1] || null)
+
+/** 示范阶段已结束（跟练/宽限/完成）→ 让教练小窗定在结束姿态，文案随之变「示范完毕 · 请跟我做」。
+    这样即使示范保底时长早于动画自然结束，小窗也不会仍写着「示范中…」。
+    ⚠️ 判定闸门下**不允许定格**：示范要一直循环，作为用户跟练时的活参照。 */
+const coachFrozen = computed(() =>
+  coachOn.value && !judgeGate.value &&
+  coachPhase.value !== PHASE.IDLE && coachPhase.value !== PHASE.DEMO)
+
+const coachChip = computed(() => {
+  if (judgeGate.value) {
+    switch (coachPhase.value) {
+      case PHASE.DEMO: return coachRedemo.value > 0 ? '再看一次示范' : '教练示范中'
+      case PHASE.FOLLOW: return '请跟我做'
+      case PHASE.DONE: return '通关！'
+      default: return '教练待命'
+    }
+  }
+  switch (coachPhase.value) {
+    case PHASE.DEMO: return coachRedemo.value > 0 ? '再看一次示范' : '教练示范中'
+    case PHASE.FOLLOW: return '请跟我做'
+    case PHASE.GRACE: return '准备进入下一式'
+    case PHASE.DONE: return '很好！'
+    default: return '教练待命'
+  }
+})
+const coachCountdown = computed(() => {
+  if (judgeGate.value) {
+    // 判定闸门没有倒计时放行，只有「还有几秒重播一遍示范」+ 当前第几轮
+    if (coachPhase.value !== PHASE.FOLLOW) return ''
+    const round = coachAttempt.value > 0 ? `第 ${coachAttempt.value + 1} 轮陪练` : ''
+    const soon = coachSecs.value > 0 && coachSecs.value <= 5 ? `${coachSecs.value}s 后重播示范` : ''
+    return [round, soon].filter(Boolean).join(' · ')
+  }
+  if (coachPhase.value === PHASE.GRACE) return `${coachSecs.value}s 后进入下一式`
+  if (coachPhase.value === PHASE.FOLLOW && coachSecs.value > 0 && coachSecs.value <= 5) return `${coachSecs.value}s`
+  return ''
+})
+const coachCue = computed(() => {
+  const mv = currentMove.value
+  if (!mv) return ''
+  if (judgeGate.value) {
+    switch (coachPhase.value) {
+      case PHASE.DEMO: return coachRedemo.value > 0 ? `再看一遍：${mv.cue}` : `先看教练示范：${mv.cue}`
+      case PHASE.FOLLOW: return `跟着做：${mv.cue} —— 做到位才进下一式，没通关就一直练这一式`
+      case PHASE.DONE: return `很好！准备进入「${nextMove.value?.name || '收势'}」`
+      default: return mv.cue
+    }
+  }
+  switch (coachPhase.value) {
+    case PHASE.DEMO: return coachRedemo.value > 0 ? `再看一遍：${mv.cue}` : `先看教练示范：${mv.cue}`
+    case PHASE.FOLLOW: return `跟着做：${mv.cue}`
+    case PHASE.GRACE: return `这式先放过，${coachSecs.value}s 后自动进入「${nextMove.value?.name || '收势'}」`
+    case PHASE.DONE: return '很好！保持呼吸，准备下一式'
+    default: return mv.cue
+  }
+})
+
 // ---- 取景诊断：实时算关键点可见度，据此给引导 ----
 // 真机实测（2026-10-02）：近距离时膝/踝 visibility≈0.02，肩/肘/腕≈1.0。
 // 判定器已改为上半身可判，但站太近会让上半身占比过小、抖动变大，故仍要给距离提示。
-const vis = reactive({ text: '', bad: false })
+// 顶部指标卡（上半身 / 下半身 / 取景完整度）全部读这里的真实值；
+// 没检测到人体时显示「—」——原先写死的 92%/88%/92% 已移除。
+const vis = reactive({ text: '', bad: false, seen: false, up: 0, low: 0, frame: 0 })
+// 指标卡文案/条宽统一走 framing.js（没人体 → 「—」/ 0%），
+// 数值口径见 src/engine/framing.js，断言见 scripts/framing.test.mjs。
+const pctOf = (x) => pctText(x, vis.seen)
+const barW = (x) => barWidth(x, vis.seen)
 const showGuide = ref(true)
 const guideText = ref('')
 
+// 兜底（预录视频）顶上时没有真实识别结果：指标卡回到「—」，
+// 不拿上一帧的旧数字充数（否则等于换了张假数据给用户看）。
+watch(fbActive, (on) => {
+  if (!on) return
+  vis.seen = false; vis.up = 0; vis.low = 0; vis.frame = 0
+  vis.text = '未检测到人体'; vis.bad = true
+})
+
 function updateDiag(landmarks) {
-  if (!landmarks || landmarks.length < 29) {
-    vis.text = '未检测到人体'
+  const m = framingMetrics(landmarks)
+  if (!m) {
+    vis.text = diagText(null)
     vis.bad = true
+    vis.seen = false
+    vis.up = 0; vis.low = 0; vis.frame = 0
     guideText.value = '站到镜头前，让上半身和双手完整入镜'
     return
   }
-  const v = (i) => landmarks[i]?.visibility ?? 0
-  const up = (v(11) + v(12) + v(13) + v(14) + v(15) + v(16)) / 6      // 上半身
-  const low = (v(25) + v(26) + v(27) + v(28)) / 4                    // 下半身
-  // 肩宽占画面比例：太小说明站太远，太大说明太近
-  const shoW = Math.hypot(landmarks[11].x - landmarks[12].x, landmarks[11].y - landmarks[12].y)
-  vis.text = `上半身 ${(up * 100).toFixed(0)}% · 下半身 ${(low * 100).toFixed(0)}% · 取景 ${(shoW * 100).toFixed(0)}%`
+  vis.seen = true
+  vis.up = m.up; vis.low = m.low; vis.frame = m.frame
+  vis.text = diagText(m)
 
-  if (up < 0.55) {
+  if (m.up < 0.55) {
     vis.bad = true
     guideText.value = '光线不足或离得太远，请靠近一些并面向光源'
-  } else if (shoW > 0.42) {
+  } else if (m.shoW > 0.42) {
     vis.bad = true
     guideText.value = '离得太近了，请退后一步，让双手完整入镜'
-  } else if (low < 0.25) {
+  } else if (m.low < 0.25) {
     vis.bad = false
     guideText.value = '上半身已够用（八式判定不依赖腿脚），可退后一步让画面更稳'
   } else {
@@ -374,11 +605,14 @@ function resetStep() {
     holdFrames: cfg.holdFrames,
     threshold: cfg.threshold,
     order: freeMode.value ? null : stepIdx.value,
-    headYaw: freeMode.value ? null : (HEAD_YAW_REQ[stepIdx.value] ?? null),
+    headYaw: freeMode.value ? null : headYawReqFor(style.value.id, stepIdx.value),
     headYawTol: 18,
     // 拳种决定用哪套判定规则（八段锦内置 / 五禽戏、太极用 styleRules）
     style: style.value.id,
     count: style.value.moves.length,
+    // 式名随拳种走：命中上报的名字必须是当前拳种的（原先写死八段锦 NAMES，
+    // 五禽戏/太极命中时会报出八段锦的式子名或 undefined）。
+    names: style.value.moves.map((m) => m.name),
   })
   announcer.setStyle(style.value.id)
   // 播报当前式首式。必须在这里报（而非等 advance）：
@@ -400,7 +634,181 @@ watch(() => [cfg.threshold, cfg.holdFrames, freeMode.value], () => resetStep())
 watch(() => style.value.id, () => {
   announceOnReset = false
   resetStep()
+  coachEnter(stepIdx.value, 'style')
 })
+
+// 切换模式（?mode=full / ?mode=short / ?mode=off / 去掉 mode）：就地生效。
+// 【为什么要监听】hash 路由下「同一页换查询参数」不会重建组件，
+//   只在 setup 里读一次 route.query.mode 会导致「改了参数但教练不跟着变」。
+watch(() => String(route.query.mode || '').toLowerCase(), (m) => {
+  const lv = m === 'short' ? 'short' : 'full'
+  if (lv !== coachLevel.value) {
+    coachLevel.value = lv
+    coach = createCoach({ level: lv, overrides: coachOverrides() })   // 档位变了要换参数集
+  }
+  const next = wantCoach(m)
+  if (next === coachOn.value) { if (coachOn.value) coachEnter(stepIdx.value, 'mode'); return }
+  coachOn.value = next
+  if (coachOn.value) coachEnter(stepIdx.value, 'mode')
+  else coachStop()
+})
+
+// 切换闸门（?coachGate=time / judge）：就地重建状态机，用于对照实验。
+// 【为什么重建】gate 是构造参数（决定整条状态图走哪条分支），改完必须 new。
+watch(() => String(route.query.coachGate || ''), (g) => {
+  const want = g === 'time' ? 'time' : 'judge'
+  if (want === coachGate.value) return
+  coachGate.value = want
+  coach = createCoach({ level: coachLevel.value, overrides: coachOverrides() })
+  if (coachOn.value && !freeMode.value) coachEnter(stepIdx.value, 'gate')
+  else syncCoachMeta()
+})
+
+// ================= 陪练教练：状态机接线 =================
+/** 把状态机的内部状态同步到界面（phase / 重放次数 / 轮次 / 倒计时秒数） */
+function syncCoachMeta() {
+  if (coachPhase.value !== coach.phase) coachPhase.value = coach.phase
+  if (coachRedemo.value !== coach.redemo) coachRedemo.value = coach.redemo
+  if (coachAttempt.value !== coach.attempt) coachAttempt.value = coach.attempt
+  const p = coach.phase
+  let s = 0
+  if (coachGate.value === 'judge') {
+    // 判定闸门：FOLLOW 的秒数是「还有几秒重播一遍示范」，与放行无关
+    if (p === PHASE.FOLLOW) s = Math.max(0, Math.ceil((coach.cfg.attemptMs - coach.elapsed) / 1000))
+  } else if (p === PHASE.FOLLOW) s = Math.max(0, Math.ceil((coach.cfg.hardWaitMs - coach.elapsed) / 1000))
+  else if (p === PHASE.GRACE) s = Math.max(0, Math.ceil((coach.cfg.graceMs - coach.elapsed) / 1000))
+  if (s !== coachSecs.value) coachSecs.value = s
+}
+
+/** 进入某一式的教练引导：先示范 */
+function coachEnter(idx, reason = 'begin') {
+  if (!coachOn.value || freeMode.value) { coach.reset(); syncCoachMeta(); return }
+  coach.begin(idx, { reason })
+  ghostCycleAt = performance.now()   // 标准骨架也从头播一遍
+  coachDemoToken.value++             // 教练示范动画从头播一遍
+  judge?.reset()                     // 示范阶段不接受命中：清掉锁存，避免用户先做到位把这一式锁死
+  lastCoachTick = performance.now()
+  syncCoachMeta()
+}
+
+function coachStop() {
+  if (!coach.active && coachPhase.value === PHASE.IDLE) return
+  coach.reset()
+  syncCoachMeta()
+}
+
+/** 「重看示范」：任何阶段都能按 */
+function coachReplay() {
+  if (!coachOn.value || freeMode.value) return
+  if (coach.phase === PHASE.IDLE) { coachEnter(stepIdx.value, 'nav'); return }
+  coach.replay()
+  ghostCycleAt = performance.now()
+  coachDemoToken.value++
+  judge?.reset()
+  lastCoachTick = performance.now()
+  syncCoachMeta()
+}
+
+/** 宽限期「再练一会儿」：回到跟练，重新给一轮等待 */
+function coachExtend() {
+  coach.extend()
+  lastCoachTick = performance.now()
+  syncCoachMeta()
+}
+
+/** 教练示范播完 → 进入跟练，此时才接受「用户做到位」 */
+function onCoachDemoDone() {
+  if (!coachOn.value) return
+  if (!coach.demoDone()) return
+  judge?.reset()                     // 跟练开始：清锁存，保证用户真能做到位、能被判定命中
+  lastCoachTick = performance.now()
+  syncCoachMeta()
+}
+
+/** 教练推进：命中收尾 → 正常进入下一式；超时放行 → 与「跳过本式」同语义（计入完成）
+    ⚠️ 判定闸门下永远不会收到 reason:'timeout'（状态机压根不进宽限），
+    这里保留该分支只为 gate:'time' 的对照档，不影响默认行为。 */
+function coachAdvance(step, reason) {
+  if (reason === 'timeout') { skip(); return }
+  if (step >= totalMoves.value - 1) { finish(); return }
+  advance()
+}
+
+/**
+ * 时间推进（定时器驱动）。
+ * 【为什么在预录兜底 / 切到后台时暂停】
+ *   预录兜底有自己的「下一个式」保险计时，两边同时推进会打架；
+ *   切到后台时用户并不在练，让它继续计时会「没人也自动跳式」。
+ */
+function coachTick(now) {
+  if (!coachOn.value || finished.value || freeMode.value) {
+    coachStop()
+    lastCoachTick = now
+    return
+  }
+  if (fbActive.value || (typeof document !== 'undefined' && document.hidden)) {
+    lastCoachTick = now
+    return
+  }
+  const dt = lastCoachTick ? now - lastCoachTick : 0
+  lastCoachTick = now
+  if (dt <= 0 || dt > 2000) return   // 空档过久（休眠回来）不计入，避免一帧直接跳到跟练/宽限
+  const evs = coach.tick(dt)
+  for (const ev of evs) {
+    if (ev.type === 'follow') {
+      judge?.reset()
+    } else if (ev.type === 'demo') {
+      ghostCycleAt = now             // 自动重放：骨架也跟着再播一遍
+      coachDemoToken.value++
+      judge?.reset()
+    } else if (ev.type === 'nudge') {
+      // 【判定闸门】又过了一轮还没通关 → 教练从头再示范一遍，当活参照继续陪练。
+      // ⚠️ 绝不 reset 判定器：用户可能已经攒了几帧保持，清掉等于前功尽弃。
+      // 也绝不 advance：没通关就永远停在这一式。
+      ghostCycleAt = now
+      coachDemoToken.value++
+    } else if (ev.type === 'advance') {
+      syncCoachMeta()
+      coachAdvance(ev.step, ev.reason)
+      return
+    }
+  }
+  syncCoachMeta()
+
+  // 【演示 / 验证开关】?coachSim=秒 —— 跟练阶段停留 N 秒后模拟一次「用户做到位」。
+  // 为什么需要：判定闸门下「通关才进下一式」这条正向路径，没有真人做对动作时没法演示，
+  // 也没法做端到端回归。它只在 URL 显式给出时生效，默认完全不参与。
+  if (coachSimMs > 0 && coach.phase === PHASE.FOLLOW && coach.elapsed >= coachSimMs) {
+    onHit(stepIdx.value)
+  }
+}
+
+/** 底部「教练指引」开关：与「自由练习」互斥 */
+function toggleCoach() {
+  coachOn.value = !coachOn.value
+  safeSet('xianyang.coach', coachOn.value ? '1' : '0')
+  if (coachOn.value) {
+    if (freeMode.value) { freeMode.value = false; resetStep() }
+    coachEnter(stepIdx.value, 'manual-on')
+  } else {
+    coachStop()
+  }
+}
+
+/** 「自由练习」与教练引导互斥：自由练习时全式开放、不做逐式引导 */
+function toggleFreeMode() {
+  freeMode.value = !freeMode.value
+  resetStep()
+  if (freeMode.value) coachStop()
+  else coachEnter(stepIdx.value, 'freedom-off')
+}
+
+/** 左侧导航「动作示范」：就地重看当前式的教练示范 */
+function showDemoNow() {
+  if (!coachOn.value) { coachOn.value = true; safeSet('xianyang.coach', '1') }
+  if (freeMode.value) { freeMode.value = false; resetStep() }
+  coachReplay()
+}
 
 async function init() {
   err.value = ''
@@ -456,6 +864,7 @@ async function init() {
     lastAliveAt = readyAt          // 别让「.readyAt - 0」立刻误判成断流
     aliveStreak = 0
     resetStep()
+    coachEnter(stepIdx.value, 'init')   // 就绪即开始教练引导（教练关着时此调用为空操作）
     // 摄像头就绪后再填下拉框（复用已授权的设备列表，不再请求权限）
     settings.value?.refresh()
     // 等一帧让 stage 完成布局再定 canvas 尺寸，否则拿到 0
@@ -485,6 +894,9 @@ function safeSet(k, v) { try { localStorage.setItem(k, v) } catch { /* file:// �
 // ================= 兜底第一级：预录视频 =================
 function setupFallback() {
   fbSwitch = new FallbackSwitch(fbVideo.value, {
+    // 预录字幕卡按拳种分流：主画面念的式名/序号必须与教练小窗、状态卡同源。
+    // （早先全拳种共用一支八段锦卡 ⇒ 演五禽戏时主画面仍在念八段锦。）
+    src: () => fallbackSrcFor(style.value.id),
     onEnter: (reason) => {
       fbActive.value = true
       fbReason.value = reason
@@ -549,6 +961,7 @@ async function backToCamera() {
     lastAliveAt = performance.now()
     aliveStreak = 0
     resetStep()
+    coachEnter(stepIdx.value, 'camera')   // 回到实时画面：从当前式重新示范一次
   } catch (e) {
     console.error(e)
     err.value = '重新打开摄像头失败：' + (e?.message || e)
@@ -620,10 +1033,13 @@ onMounted(() => {
   harpTimer = setInterval(() => {
     harpStep.value = (harpStep.value % 5) + 1
   }, 1200)
+  // 陪练教练计时：120ms 一跳，由 coachTick 自己判断该不该推进
+  coachTimer = setInterval(() => coachTick(performance.now()), 120)
 })
 
 onBeforeUnmount(() => {
   clearInterval(harpTimer)
+  clearInterval(coachTimer)
   clearTimeout(loadTimer)
   clearTimeout(retryTimer)
   stopAutoAdvance()
@@ -645,7 +1061,9 @@ function sizeCanvas() {
   const ar = (isWideScreen && vw > vh && cfg.frameId === FRAMES[1].id)
     ? (vw / vh)
     : (f.ratio > 0 ? f.ratio : (vw / vh))
-  stage.style.setProperty('--stage-ar', String(ar))
+  // 写在共同容器上（而非 .stage 自身），桌面端「教练画面」与「摄像头画面」
+  // 才能继承到同一个比例，从而保证两盒等宽等高。
+  ;(stageRow.value || stage).style.setProperty('--stage-ar', String(ar))
   const w = stage.clientWidth || 640, h = stage.clientHeight || 480
   c.width = w; c.height = h
   // video 是 object-fit: contain，实际显示区为信箱区；
@@ -681,6 +1099,10 @@ const turnTracker = createTurnTracker()
 // 播报时机由「动作状态」驱动（advance/skip/restart），不依赖屏幕渲染，
 // 所以 HMR、刷新、动效中断都不会影响播报正确性。
 const speaker = createSpeaker()
+// 【接线修复】基础设置页的「语音播报动作名」（voiceOn，默认开）此前没有任何消费方读取，
+// 而 speaker 默认 enabled=false ⇒ 默认一声不响（跟练页面板还误以为「已按基础设置设过」）。
+// 这里在进入跟练页时按设置开一次；之后再改设置，切回本页即生效（与 settings store 的约定一致）。
+if (getSetting('voiceOn')) speaker.set({ enabled: true })
 const announcer = createAnnouncer(speaker, {
   onState: (s) => { voiceSpeaking.value = !!s.speaking },
 })
@@ -771,16 +1193,25 @@ function onHit(i) {
   const mv = moves.value[i]
   doneSet.value = new Set([...doneSet.value, i])
 
+  // 【接线修复】「做到位拨弦」（pluckOn，默认开）此前也无人读取＝假开关。
+  // 动作发生的那一刻查一次（按 settings store 约定）；只掐声音，视觉弦灯照常亮。
+  const pluckAudioOn = getSetting('pluckOn')
   if (mv.chord) {
-    chordAll()                                   // 收势：七弦齐鸣和声
+    if (pluckAudioOn) chordAll()                 // 收势：七弦齐鸣和声
     litStrings.value = Array.from({ length: style.value.strings }, (_, i) => i + 1)
   } else {
-    pluck(mv.stringIndex)                        // 拨响对应琴弦
+    if (pluckAudioOn) pluck(mv.stringIndex)      // 拨响对应琴弦
     litStrings.value = [mv.stringIndex]
   }
   lastLitClear = performance.now()
 
   if (!freeMode.value) {
+    // 陪练教练开启时：只有「跟练阶段命中当前式」才算完成，
+    // 完成后先停在 done 做一次反馈，再由状态机进入下一式（保证「示范 → 跟练」逐式连贯）
+    if (coachOn.value) {
+      if (coach.hit(i)) syncCoachMeta()
+      return
+    }
     if (i === totalMoves.value - 1 || doneSet.value.size >= totalMoves.value) finish()
     else if (i === stepIdx.value) advance()
   }
@@ -790,14 +1221,36 @@ function advance() {
   stepIdx.value = Math.min(totalMoves.value - 1, stepIdx.value + 1)
   resetStep()
   announcer.onMove(stepIdx.value + 1, totalMoves.value)   // 播报新动作名
+  coachEnter(stepIdx.value, 'advance')                    // 新式重新从「教练示范」开始
+  pushToShell(snapshotSession())                          // 每过一式就把真实进度同步给主壳
+}
+
+// 本次跟练的「事实快照」：真实用时 + 已完成式 + 逐式完成度
+// 同一场（sid = 开始时刻）反复上报，主壳按增量累加时长，不会翻倍。
+function snapshotSession() {
+  return {
+    sid: String(sessionStartAt.value),
+    moves: [...doneSet.value],
+    names: moves.value.map((m) => m.name).filter((_, i) => doneSet.value.has(i)),
+    tone: tone.value?.key || '',
+    seconds: Math.max(0, Math.round((Date.now() - sessionStartAt.value) / 1000)),
+    scores: judge ? [...(judge.lastScores || [])] : [],
+  }
 }
 
 function finish() {
   finished.value = true
+  coachStop()
   stopAutoAdvance()
   exitFallback('一曲完成')
   engine?.stop()
-  saveRecord({ moves: [...doneSet.value], names: NAMES.filter((_, i) => doneSet.value.has(i)) })
+  // 真实用时 + 逐式完成度：
+  //   · seconds 取自进页面后的真实时长（原先 minutes 恒传默认值 0，等于没记时长）
+  //   · scores 取判定器逐式分数；预录兜底/手动模式下没有识别结果 → 空数组，
+  //     主壳据此显示「—」，不编分数。
+  const s = snapshotSession()
+  saveRecord({ moves: s.moves, names: s.names, tone: s.tone, minutes: Math.round(s.seconds / 60), seconds: s.seconds })
+  pushToShell(s)
 }
 
 function skip() {                 // 三级兜底之一：跳过本式也算完成
@@ -805,7 +1258,7 @@ function skip() {                 // 三级兜底之一：跳过本式也算完�
   const mv = moves.value[i]
   if (!mv) return
   doneSet.value = new Set([...doneSet.value, i])
-  if (mv.chord) chordAll(); else pluck(mv.stringIndex)
+  if (getSetting('pluckOn')) { if (mv.chord) chordAll(); else pluck(mv.stringIndex) }
   litStrings.value = mv.chord
     ? Array.from({ length: style.value.strings }, (_, i) => i + 1)
     : [mv.stringIndex]
@@ -825,6 +1278,7 @@ function restart() {
   exitFallback('重新开始')
   resetStep()
   announcer.reset()          // 清空去重记录，重新播报第 1 式
+  coachEnter(0, 'restart')
   // 引擎若被手动模式停掉了，这里重新拉起（不重载模型）
   if (engine && !engine.isRunning) init()
   else if (!engine) location.reload()
@@ -838,15 +1292,20 @@ function manualMode() {          // 三级兜底之三：关摄像头，改为�
   err.value = ''
   stepIdx.value = 0
   resetStep()
+  coachEnter(0, 'manual')
   finished.value = false
   landmarksSeen.value = true
   camLabel.value = '手动模式'
 }
 
-function quit() { exitFallback('退出跟练'); engine?.dispose(); router.push('/') }
+function quit() { pushToShell(snapshotSession()); exitFallback('退出跟练'); engine?.dispose(); toShell('/?screen=home') }
 
-// 标准骨架：按当前式取真值，在该式的 5 个关键帧之间循环播放，
-// 让人看见「这一式标准动作是怎么做的」。只对八段锦生效（真值只有这 8 式）。
+// 标准骨架：按当前式取真值，让人看见「这一式标准动作是怎么做的」。
+// 只对八段锦生效（真值只有这 8 式）。
+//   · 教练关闭（原行为）：无限循环播放，作为一个持续的标准参照
+//   · 教练开启 + 判定闸门（默认）：**一直循环**（示范期 / 跟练期都一样）——
+//     「教练与摄像头同时开」，用户边看边做、随时可能通关，骨架必须一直在动
+//   · 教练开启 + 计时闸门：示范阶段播一遍后**定在结束姿态**作静参照（旧行为）
 const GHOST_LOOP_MS = 4000
 function ghostLandmarks() {
   if (style.value?.id !== 'baduanjin') return null
@@ -855,7 +1314,22 @@ function ghostLandmarks() {
   if (!keys?.length) return null
   const span = keys[keys.length - 1].t - keys[0].t
   if (span <= 0) return toLandmarks(keys[0].pts)
-  const phase = ((performance.now() % GHOST_LOOP_MS) / GHOST_LOOP_MS) * span + keys[0].t
+  let phase
+  if (coachOn.value && judgeGate.value) {
+    // 判定闸门：ignore 阶段，骨架一直循环当活参照（nudge 时 ghostCycleAt 归零 → 从头再示范）
+    const ms = performance.now() - ghostCycleAt
+    const k = (((ms % GHOST_LOOP_MS) + GHOST_LOOP_MS) % GHOST_LOOP_MS) / GHOST_LOOP_MS
+    phase = keys[0].t + k * span
+  } else if (coachOn.value && coach.phase === PHASE.DEMO) {
+    // 示范：从第一帧播到最后一帧（结束姿态），播完就停住
+    const k = Math.min(1, Math.max(0, (performance.now() - ghostCycleAt) / GHOST_LOOP_MS))
+    phase = keys[0].t + k * span
+  } else if (coachOn.value) {
+    // 跟练 / 宽限 / 收尾：定格在结束姿态，作为「你要做成什么样」的静参照
+    phase = keys[keys.length - 1].t
+  } else {
+    phase = ((performance.now() % GHOST_LOOP_MS) / GHOST_LOOP_MS) * span + keys[0].t
+  }
   let i = 0
   while (i < keys.length - 2 && phase >= keys[i + 1].t) i++
   const a = keys[i], b = keys[i + 1] || a
@@ -864,6 +1338,7 @@ function ghostLandmarks() {
     const q = b.pts[j] || p
     return { x: p[0] + (q[0] - p[0]) * k, y: p[1] + (q[1] - p[1]) * k, visibility: p[3] }
   })
+
 }
 function toLandmarks(pts) {
   return pts.map((p) => ({ x: p[0], y: p[1], visibility: p[3] }))
@@ -910,6 +1385,13 @@ let lastLandmarks = null
 .prog { font-size: 15px; color: var(--jin); font-family: var(--font-ui); }
 .mode { font-size: 11px; color: var(--xuan-faint); font-family: var(--font-ui); }
 .btn.sm { padding: 6px 10px; font-size: 11.5px; }
+
+/* 教练画面 + 摄像头画面 的共同容器。
+   移动端 display:contents —— 不产生盒子，.stage / .coach-bar 仍是 .train 的直接弹性子项，
+   与「并排改造」前的布局逐像素一致；桌面端（见文件底部 @media min-width:768px）才变 2 列网格。 */
+.stage-row { display: contents; }
+/* 教练「画面」的包装盒：移动端＝横条里的小窗，尺寸完全交给内部的 .demo.coach.docked */
+.cb-fig { display: flex; flex: 0 0 auto; }
 
 /* 取景舞台：自适应比例最大化铺满，横屏竖屏零黑边，面积成倍提升 */
 .stage {
@@ -1066,6 +1548,49 @@ let lastLandmarks = null
 .string.lit .bar { background: var(--jin); box-shadow: 0 0 12px var(--jin); height: 6px; }
 .string.lit .sn { color: var(--jin); }
 
+/* 陪练教练 · 动作指引条（示范 / 跟练 / 宽限 三态由 cp-* 类区分）
+   横向布局：左侧停靠的教练示范小窗 + 右侧文字区；嵌入文档流，不遮挡摄像头与 HUD
+   gate-judge（默认判定闸门）：教练小窗一直循环示范，与摄像头同时开
+   gate-time （计时闸门）：旧行为，到点自动放行（仅对照实验用） */
+.coach-bar {
+  display: flex; align-items: center; gap: 10px;
+  margin: 3px 10px 0; padding: 6px 10px; border-radius: 10px;
+  background: rgba(214, 197, 158, .08); border: 1px solid rgba(214, 197, 158, .22);
+  font-family: var(--font-ui);
+}
+.coach-bar.cp-follow { border-color: rgba(90, 140, 100, .34); background: rgba(90, 140, 100, .07); }
+.coach-bar.cp-grace { border-color: rgba(200, 93, 77, .32); background: rgba(200, 93, 77, .07); }
+/* 判定闸门：跟练期是「常驻陪练」而不是「倒计时放行」，用玉色左描边把状态说清楚 */
+.coach-bar.gate-judge.cp-follow { border-left: 3px solid var(--green); }
+.coach-bar .cb-main { flex: 1 1 auto; min-width: 0; }
+.coach-bar .cb-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.coach-bar .cb-chip {
+  flex: 0 0 auto; font-size: 10.5px; padding: 1px 8px; border-radius: 9px;
+  background: var(--jin); color: #2B251E; letter-spacing: .5px;
+}
+.coach-bar.cp-demo .cb-chip { background: var(--jin); color: #2B251E; }
+.coach-bar.cp-follow .cb-chip { background: var(--green); color: #fff; }
+.coach-bar.cp-grace .cb-chip { background: var(--zhu); color: #fff; }
+.coach-bar.cp-done .cb-chip { background: var(--green); color: #fff; }
+.coach-bar .cb-name { font-size: 11.5px; color: var(--xuan); }
+.coach-bar .cb-next { font-size: 10.5px; color: var(--xuan-faint); }
+.coach-bar .cb-cue { margin-top: 3px; font-size: 11px; color: var(--xuan-dim); line-height: 1.6; }
+.coach-bar .cb-actions { display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+.coach-bar .cb-count { font-size: 10.5px; color: var(--zhu); font-variant-numeric: tabular-nums; }
+/* 判定闸门下的实时完成度：让用户看得见「离通关还有多远」，否则卡着会以为没反应 */
+.coach-bar .cb-score {
+  font-size: 10.5px; color: var(--green);
+  font-variant-numeric: tabular-nums; letter-spacing: .3px;
+}
+.coach-bar .cb-btn {
+  font-size: 10.5px; padding: 3px 10px; border-radius: 7px; cursor: pointer;
+  border: 1px solid rgba(232, 224, 208, .2); background: rgba(232, 224, 208, .08);
+  color: var(--xuan-dim); font-family: var(--font-ui);
+}
+.coach-bar .cb-btn.on { background: var(--zhu); color: #fff; border-color: var(--zhu); }
+/* 「跳过本式」是判定闸门下唯一的主动出口：弱化但要点得着，别让人卡死 */
+.coach-bar .cb-btn.skip { border-style: dashed; border-color: rgba(232, 224, 208, .26); }
+
 .cur { padding: 4px 14px 2px; text-align: center; }
 .cur-idx, .cur-name, .cur-cue { display: none; } /* 顶部已包含完整式名与指标，隐藏底部大段重复文字，让出画面空间 */
 .gauge { position: relative; height: 5px; border-radius: 3px; background: rgba(232,224,208,.18); margin: 4px auto 0; max-width: 320px; overflow: hidden; }
@@ -1116,6 +1641,88 @@ let lastLandmarks = null
   .m-card { font-size: 12px; gap: 8px; }
   .m-val { font-size: 13px; }
   .m-bar { height: 4px; }
+
+  /* ===== 桌面端：教练画面 与 摄像头画面 并排（等宽 · 等高 · 外框一致） ===== */
+  .stage-row {
+    display: grid;                       /* 覆盖移动端的 display:contents */
+    grid-template-columns: 1fr 1fr;      /* 两列等宽 */
+    grid-template-areas:
+      "coach cam"
+      "bar   bar";
+    grid-template-rows: auto auto;
+    column-gap: 18px;
+    row-gap: 10px;
+    align-content: start;
+    align-items: stretch;                /* 同行两块同高 */
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 6px auto 0;
+    width: 100%;
+    /* 【一屏放下的关键】画面高度 = 列宽 / --stage-ar；两列 + 间距 = 行宽。
+       所以只要收住「行宽上限」，两个画面的高度就自动不会顶穿一屏。
+       除画面外的固定区块（顶栏 49 + 指标卡 116 + 文案条 113 + 弦位 30 + 当前式 32 + 底栏 46
+       + 各处间距/内边距）实测约 440px，这里按 448 留余量。
+       宽屏时被 1200px 收住（不起作用），只有矮屏（如 1366×768）才真正生效。 */
+    max-width: clamp(360px, calc(2 * var(--stage-ar, 1.4) * (100dvh - 448px) + 18px), 1200px);
+  }
+  /* 摄像头画面 / 教练画面：同列宽 + 同比例(--stage-ar) + 同上限 ⇒ 用量互为镜像，
+     宽度与高度由 CSS 算术直接保证相等，不依赖 stretch / 内容撑高。
+     --stage-ar 由 sizeCanvas() 写在 .stage-row 上，两盒都能继承到。 */
+  .stage,
+  .cb-fig {
+    grid-row: 1;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--stage-ar, 1.4);
+    /* 兜底：万一剩余高度不足（矮屏），先夹住高度避免压到下方文案条；
+       正常情况下行宽上限已经保证按比例算出的高度就在这个范围内。 */
+    max-height: min(62vh, calc(100dvh - 448px));
+    margin: 0;
+    align-self: start;
+  }
+  .stage { grid-column: 2; max-width: none; }
+  /* 教练画面：外框与摄像头画面同形（圆角 / 描边 / 阴影一致） */
+  .cb-fig {
+    grid-column: 1;
+    position: relative;                  /* 内部小人绝对定位铺满，绝不反向撑高本盒 */
+    overflow: hidden;
+    border-radius: var(--r-m);
+    background: rgba(10, 8, 6, .38);
+    border: 1px solid rgba(232, 224, 208, .14);
+    box-shadow: 0 0 0 1px rgba(232, 224, 208, .10), 0 12px 40px rgba(0, 0, 0, .4);
+  }
+  /* 让房间版小人铺满整个教练画面框（移动端的小窗尺寸不再适用） */
+  .cb-fig :deep(.demo.coach.docked) { position: absolute; inset: 0; width: auto; height: auto; }
+  .cb-fig :deep(.demo.coach.docked .demo-body) { flex: 1 1 auto; min-height: 0; padding: 0; gap: 3px; }
+  .cb-fig :deep(.demo.coach.docked .cv-box) {
+    flex: 1 1 auto; height: auto; min-height: 0;
+    border: 0; border-radius: 0; background: transparent;
+  }
+  /* 桌面端 .coach-bar 不产生盒子（display:contents），状态色改描在教练画面上 */
+  .coach-bar { display: contents; }
+  .coach-bar.cp-follow .cb-fig,
+  .coach-bar.cp-done   .cb-fig { border-color: rgba(90, 140, 100, .42); }
+  .coach-bar.cp-grace  .cb-fig { border-color: rgba(200, 93, 77, .42); }
+
+  /* 教练文案条：横跨两画面下方，字号随桌面放大，操作按钮更好点 */
+  .coach-bar .cb-main {
+    grid-area: bar;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: rgba(214, 197, 158, .08);
+    border: 1px solid rgba(214, 197, 158, .22);
+  }
+  .coach-bar.cp-follow .cb-main { border-color: rgba(90, 140, 100, .34); background: rgba(90, 140, 100, .07); }
+  .coach-bar.cp-grace  .cb-main { border-color: rgba(200, 93, 77, .32);  background: rgba(200, 93, 77, .07); }
+  .coach-bar .cb-row { gap: 10px; }
+  .coach-bar .cb-chip { font-size: 12px; padding: 2px 10px; }
+  .coach-bar .cb-name { font-size: 13px; }
+  .coach-bar .cb-next { font-size: 11.5px; }
+  .coach-bar .cb-cue { font-size: 12.5px; margin-top: 5px; }
+  .coach-bar .cb-actions { gap: 8px; margin-top: 7px; }
+  .coach-bar .cb-count,
+  .coach-bar .cb-score { font-size: 12px; }
+  .coach-bar .cb-btn { font-size: 12px; padding: 5px 14px; border-radius: 8px; }
 }
 
 .hud-sidenav {
@@ -1124,7 +1731,7 @@ let lastLandmarks = null
 }
 .snav-btn {
   writing-mode: vertical-rl; padding: 7px 3px; border-radius: 6px;
-  border: 1px solid rgba(92, 70, 50, 0.15); background: rgba(255, 253, 246, 0.9);
+  border: 1px solid rgba(58, 51, 42, 0.15); background: rgba(255, 253, 246, 0.9);
   font-size: 10px; color: var(--xuan); letter-spacing: 1px; cursor: pointer;
   box-shadow: 0 2px 6px rgba(0,0,0,0.15);
 }

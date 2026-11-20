@@ -6,34 +6,25 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import AppTab from './components/AppTab.vue'
+import { useRouter } from 'vue-router'
 
-const route = useRoute()
+// ───────────────────────────────────────────────────────────────────────────
+// 【本次新增 · 纯追加】?ia=art 开关：把根路径落到「预览中枢」。
+//   /s4/?ia=art  →  /s4/#/preview   （中枢里再点进文化内核 / 融合壳 / 新问卷）
+//
+// 不带 ?ia=art 时，根路径根本进不到这里 —— main.js 的守卫会先把它整页跳回主壳。
+// 所以对「默认进入」这条路径而言，本段代码永远不执行，行为与改造前完全一致。
+// ───────────────────────────────────────────────────────────────────────────
 const router = useRouter()
-
-/**
- * 双入口分流（2026-10-04）
- *
- * 默认行为**完全不变**：不带 `?ia=art` 参数时，一切走原有流程，本文件等于空操作。
- * 带 `?ia=art` 且本机没走过问卷时，落到宣纸插画卡版七步问答（#/onboarding-v2）。
- *
- * 为什么用 URL 参数而不是换端口/换构建：这样同一份产物能同时提供两套 IA，
- * 对比时不用起两个服务，也不会让 8080 的既有行为被污染。
- */
-onMounted(() => {
-  let flag = ''
-  try { flag = new URLSearchParams(window.location.search).get('ia') || '' } catch {}
-  if (flag !== 'art') return
-  // 已经标记完成过（或老用户已有偏好）就不再打扰，直接放行进首页
-  let done = ''
-  try { done = localStorage.getItem('xianyang.onboardDone') || '' } catch {}
-  if (done) return
-  if (route.path === '/' || route.path === '/welcome' || route.path === '/splash') {
-    router.replace('/onboarding-v2')
+try {
+  const ia = new URL(window.location.href).searchParams.get('ia')
+  if (ia === 'art' && router.currentRoute.value.path === '/') {
+    router.replace('/preview')
   }
-})
+} catch {
+  /* 无 window / URL 解析失败：保持默认行为 */
+}
 </script>
 
 <style>
@@ -70,5 +61,11 @@ onMounted(() => {
 .app:has(.train) {
   max-width: 100% !important;
   width: 100% !important;
+  /* 【跟练页不做整体放大】上面两条 zoom 会把 100dvh 的盒子再放大 1.32/1.42 倍，
+     于是整页比屏幕高出约 40%；而 body 是 overflow:hidden，多出来的部分既裁掉又滚不动
+     ——底部「自由练习 / 教练指引 开·关 / 跳过本式」这排按钮在桌面端直接点不到。
+     跟练页的排版本来就是按 100dvh 精算的（底边只剩 ~12px 余量），zoom:1 才是一屏正好。
+     其余页面照旧保留桌面放大。 */
+  zoom: 1;
 }
 </style>
