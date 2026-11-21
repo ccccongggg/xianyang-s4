@@ -3,6 +3,15 @@
 > **跟练八段锦，做一个对的动作就拨响一根古琴弦；练完一套八段锦 = 弹完一曲古琴。**
 > 西安黑客松 · AI 软件赛道作品。纯前端、无后端、无云同步，资源全部本地化，拔网线照样跑。
 
+## 🔎 速览 / AT A GLANCE
+
+**一句话** — 跟练八段锦，做到位就拨响一根古琴弦；练完一套八段锦 = 弹完一曲古琴。
+**我的角色** — 八式动作判定器与骨骼稳定性滤波、声音处方调度、离线素材组织
+**技术栈** — `Vite 6` `Vue 3.5` `MediaPipe tasks-vision（33 点 / 本地 wasm）` `原生 Web Audio`
+**关键数字** — 6039 帧真机实测标定；8 式 × 7 弦；三级现场兜底；拔网线照样跑
+**跑起来** — `NODE_OPTIONS="" npm install --ignore-scripts && npm run dev:https`（手机开摄像头必须走 https:5174）
+**作品档案** — [projects.html · IDX 010 ↗](https://ccccongggg.github.io/projects.html)
+
 | 古琴主题视觉 | 跟练人物姿态 |
 |---|---|
 | ![古琴](public/art/guqin.png) | ![练习姿态](public/art/figure-pose.png) |
