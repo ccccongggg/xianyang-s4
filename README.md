@@ -1,101 +1,82 @@
-# 弦养 · 八段锦 × 古琴五声疗愈 H5
+# 弦养 · 以身为琴，以动为弦
 
-> **跟练八段锦，做一个对的动作就拨响一根古琴弦；练完一套八段锦 = 弹完一曲古琴。**
-> 西安黑客松 · AI 软件赛道作品。纯前端、无后端、无云同步，资源全部本地化，拔网线照样跑。
+> **公开作品展示仓** — 给 HR、面试官、合作方快速了解这个项目的作品档案。
+> 完整可运行源码与迭代主线在私有开发仓 `ccccongggg/xianyang-dev`，仅共创者可见。
 
-## 🔎 速览 / AT A GLANCE
+**一句话**：面对摄像头练八段锦，做对一个动作就拨响一根古琴弦；练完一套八段锦，等于弹完一曲古琴。
 
-**一句话** — 跟练八段锦，做到位就拨响一根古琴弦；练完一套八段锦 = 弹完一曲古琴。
-**我的角色** — 八式动作判定器与骨骼稳定性滤波、声音处方调度、离线素材组织
-**技术栈** — `Vite 6` `Vue 3.5` `MediaPipe tasks-vision（33 点 / 本地 wasm）` `原生 Web Audio`
-**关键数字** — 6039 帧真机实测标定；8 式 × 7 弦；三级现场兜底；拔网线照样跑
-**跑起来** — `NODE_OPTIONS="" npm install --ignore-scripts && npm run dev:https`（手机开摄像头必须走 https:5174）
-**作品档案** — [projects.html · IDX 010 ↗](https://ccccongggg.github.io/projects.html)
-
-| 古琴主题视觉 | 跟练人物姿态 |
+| 维度 | 内容 |
 |---|---|
-| ![古琴](public/art/guqin.png) | ![练习姿态](public/art/figure-pose.png) |
+| 我的角色 | 队长 / PM / 八段锦 Owner / 技术架构与整合 |
+| 命题 | 企业真实命题③「身心疗愈文化内核数字化，做成可插拔模块接入硬件」 |
+| 技术栈 | Vite 6 · Vue 3.5 · MediaPipe Pose（本地 wasm）· 原生 Web Audio |
+| 关键数字 | 8 式 × 7 弦 · 6039 帧真机标定 · 17/17 内核自检 · 141 项全站断言 |
+| 形态 | 纯前端 H5，无后端、无云同步，资源本地化 |
 
-## 🎯 玩法闭环
+---
 
-八段锦 8 式 × 古琴七弦：前 7 式各一弦，第 8 式「背后七颠百病消」= 七弦齐鸣。
+## 演示与预览
 
-| 步 | 用户动作 | 屏幕反应 |
+- **在线体验**：<https://xianyang-wuxing-demo.app.workbuddy.host/>（当前线上为已验证的整合版 1.0）
+- **静态画廊**：[`preview/index.html`](preview/index.html)（直接用浏览器打开即可看全部界面图）
+- **作品档案**：<https://ccccongggg.github.io/projects.html>
+
+> 当前迭代基线 `v0.1.0`（2026-10-12）正在准备 iOS 端与观猹上架，正式地址将另行更新。
+
+---
+
+## 界面速览
+
+| 启动页 | 首页 |
+|---|---|
+| ![启动页](assets/screenshots/弦养-高清图纸-界面高清图-启动页.png) | ![首页](assets/screenshots/弦养-高清图纸-界面高清图-首页.png) |
+
+| 跟练 | 总结 |
+|---|---|
+| ![跟练](assets/screenshots/弦养-高清图纸-界面高清图-跟练.png) | ![总结](assets/screenshots/弦养-高清图纸-界面高清图-总结.png) |
+
+| 静听 | 身体数据 |
+|---|---|
+| ![静听](assets/screenshots/弦养-高清图纸-界面高清图-静听.png) | ![身体](assets/screenshots/弦养-高清图纸-界面高清图-身体.png) |
+
+更多截图见 [`assets/screenshots/`](assets/screenshots/) 与 [`preview/index.html`](preview/index.html)。
+
+---
+
+## 核心能力
+
+1. **八式动作判定**：自研判定器 + 骨骼稳定性滤波，真值表驱动，设备本地完成姿态关键点计算。
+2. **八式 × 七弦**：前七式各触发一弦，第八式七弦齐鸣；动作与古琴声音一一对应。
+3. **文化内核可插拔**：五张知识表 + PlugBus 总线 + 四类适配器，换硬件不动内核、换界面不动规则。
+4. **离线纯前端**：模型、推理引擎、音色与练习记录均在本地，断网也能走完核心流程。
+5. **三级兜底**：识别失败可切预录视频 / 跳过本式 / 手动模式；无摄像头也能体验。
+6. **点·线·面三阶段**：从单动作反馈，到短句连成线，再到连续音乐弧线。
+
+---
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/项目介绍-STAR.md`](docs/项目介绍-STAR.md) | STAR 四面介绍：背景、角色、行动、结果，适合答辩/面试 |
+| [`docs/观猹上架信息.md`](docs/观猹上架信息.md) | 观猹平台展示用文案与素材清单 |
+| [`preview/index.html`](preview/index.html) | 全部界面截图画廊 |
+
+---
+
+## 仓库分工
+
+| 仓库 | 可见性 | 内容 |
 |---|---|---|
-| 1 | 打开网址 | 正中一个大按钮「开始练」 |
-| 2 | 点它 | 授权摄像头 → 实时画面 + 白色骨架在动 |
-| 3 | 做「双手托天理三焦」 | 做到位 → 弦位亮起 + 一声古琴响 |
-| 4 | 做完 8 式 | 第 8 式 → 七弦齐鸣 →「一曲完成」 |
-| 5 | 回首页 | 能翻到今天这条打卡 |
-| 6 | 拔网线再来一遍 | 照样跑（资源全部本地化） |
+| `ccccongggg/xianyang-s4`（本仓） | 公开 | 展示材料：README、截图、公开介绍、观猹信息 |
+| `ccccongggg/xianyang-dev` | 私有 | 完整源码、构建产物、迭代台账、上架渠道工作区 |
 
-## ✅ 完成度
+本仓**不放**核心判定源码、队友快照和私有交付包；这些内容只存在于私有开发仓。
 
-| 模块 | 状态 |
-|---|---|
-| 八式判定器 + 骨骼稳定性滤波 | ✅ 6039 帧真机实测标定，判定器 / 盲测 / 消融 / 复杂度定级测试通过 |
-| 真实古琴散音采样（CC BY 4.0） | ✅ 已替换（2026-10-02） |
-| 离线运行、本地 wasm + 模型、localStorage 打卡 | ✅ 完成 |
-| 三级现场兜底：换摄像头 / 跳过本式 / 手动模式 | ✅ 已实现 |
-| 第一级兜底：识别失败切 60s 预录视频 | ⚠️ 接线完成，视频文件待真人拍摄（`public/assets/fallback.mp4`） |
-| 文化内核可插拔处方、宣纸问卷、UI 原型壳 | ✅ 已并入（`src/culture/`、`#/onboarding-v2`、`#/prot`） |
+---
 
-## 🧰 技术栈
+## 边界与署名
 
-Vite 6 + Vue 3.5 + vue-router 4 ｜ MediaPipe tasks-vision（33 点，本地 wasm + 模型）｜ 自研八式判定器 + 骨骼稳定性滤波 ｜ 真实古琴散音采样 ｜ localStorage 打卡
+弦养是运动与音乐体验产品，不提供诊断、治疗或医疗建议；五行五脏内容仅为文化编排与氛围叙事。
 
-## 📄 文档地图
-
-| 文档 | 什么时候看 |
-|---|---|
-| **[`docs/QA清单.md`](docs/QA清单.md)** | **先看这个**。D1–D10 逐项验收、谁验、证据文件、还剩哪几条没绿 |
-| [`docs/演示脚本.md`](docs/演示脚本.md) | 上台前 30 分钟：逐句台词 + 掐表表 + 合规红线 + 开演检查单 |
-| [`docs/真机实测记录.md`](docs/真机实测记录.md) | 调阈值之前：6039 帧实测、滤波对比、阈值标定改法、真机问题清单 |
-| [`docs/手机访问指引.md`](docs/手机访问指引.md) | 手机开之前：https 端口、iOS 装证书 + 手动信任、D10 四人截图清单 |
-| [`certs/手机端访问指南.md`](certs/手机端访问指南.md) | iPhone 装证书的完整分步图 |
-| [`SETUP.md`](SETUP.md) | 环境搭建与本机 npm 坑（`NODE_OPTIONS=""`、`--ignore-scripts`） |
-
-## 🚀 起服务
-
-```bash
-export NODE_OPTIONS=""            # ★ 本机必须，否则文件删除被 safe-delete 拦
-npm install --ignore-scripts      # ★ 本机必须，否则 esbuild postinstall 回滚 node_modules
-
-npm run dev            # http://0.0.0.0:5173   —— 只有电脑自己能开摄像头
-npm run dev:https      # https://0.0.0.0:5174  —— ★ 手机演示走这条
-npm run build && npm run preview
-```
-
-手机开摄像头**必须 https**：访问 `https://<局域网IP>:5174`（换网请重查 IP，见 `docs/手机访问指引.md`）；iPhone 装证书后还要在「设置 → 通用 → 关于本机 → 证书信任设置」里手动打开信任。
-
-## 🧪 自测
-
-```bash
-npm run test:all       # 判定器 / SSR 渲染 / 音色 / 兜底切换 / 节点表 / 净化器
-npm run build
-```
-
-| 脚本 | 管什么 |
-|---|---|
-| `src/engine/judge.test.mjs` | 八式判定器（正例 / 盲测 / 消融 / 复杂度定级） |
-| `scripts/render.test.mjs` | 真 SSR 渲染断言 + 内容合规（禁词）+ 兜底接线回归 |
-| `scripts/fallback.test.mjs` | 兜底第一级状态机：断识别 → 预录 ≤3s、video 缺席要炸出来 |
-| `scripts/verify-cleaner.mjs` | 净化器 + 静立零误触发 |
-| `scripts/tune-filter.mjs` | 滤波参数寻优（需 6039 帧原始数据） |
-
-## 🚧 范围（刻意没有的东西）
-
-没有后端、没有数据库、没有登录、没有 CDN、没有云同步、没有实时动作纠正、没有第二套拳种。**「没有后端」是设计决定，不是没做完。** 改动前先读 `docs/QA清单.md` 末尾的「范围冻结」。
-
-## 📂 仓库分工与补充资料
-
-本仓是弦养的唯一代码仓库；原合并仓 `xianyang-duanwuyin` 已归档停用。
-
-| 内容 | 位置 |
-|---|---|
-| 队友互补资料快照 | `supplementary/liaoyu-system/`（说明见 `supplementary/README.md`） |
-| 文化内核实验室（可插拔处方） | `src/culture/` + 路由 `#/culture` |
-| 宣纸插画卡七步问卷 | `src/views/OnboardingV2.vue` + 路由 `#/onboarding-v2`（URL 带 `?ia=art` 时自动分流） |
-| 最终版 UI 原型壳 | `public/prot/` + 路由 `#/prot` |
-| 设计交付位 | `design/{ui,tokens,spec,motion}/` |
-| 交付包 | `package-for-team/` |
+第三方素材：七弦散音 RafaelCaro @ Freesound（CC BY 4.0）、《梅花三弄》前半与尾声（CC BY 4.0）、《醉渔唱晚》卫仲乐 1934（CC0）、《梅花三弄》其他段落（CC0）。
